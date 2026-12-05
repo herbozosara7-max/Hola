@@ -21,7 +21,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      height: 100vh;
+      min-height: 100vh;
       overflow: hidden;
     }
 
@@ -34,14 +34,57 @@
       font-weight: bold;
     }
 
+    #game-container {
+      position: relative;
+      width: 320px;
+      height: 320px;
+    }
+
     canvas {
+      display: block;
       background-color: #1e1e1e;
       border: 3px solid #4caf50;
       border-radius: 8px;
       box-shadow: 0 0 15px rgba(76, 175, 80, 0.3);
     }
 
-    /* Controles táctiles para celular */
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(18, 18, 18, 0.85);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .overlay h2 {
+      margin-bottom: 10px;
+      font-size: 26px;
+    }
+
+    .action-btn {
+      margin-top: 15px;
+      padding: 12px 24px;
+      font-size: 16px;
+      font-weight: bold;
+      background-color: #4caf50;
+      color: #121212;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .action-btn:active {
+      transform: scale(0.95);
+    }
+
     #controls {
       margin-top: 20px;
       display: grid;
@@ -72,34 +115,6 @@
     #left { grid-column: 1; grid-row: 2; }
     #right { grid-column: 3; grid-row: 2; }
     #down { grid-column: 2; grid-row: 3; }
-
-    /* Pantalla de Game Over */
-    #game-over {
-      position: absolute;
-      background: rgba(18, 18, 18, 0.9);
-      padding: 25px;
-      border-radius: 12px;
-      border: 2px solid #ff5252;
-      text-align: center;
-      display: none;
-    }
-
-    #game-over h2 {
-      color: #ff5252;
-      margin-bottom: 10px;
-    }
-
-    #restart-btn {
-      margin-top: 15px;
-      padding: 10px 20px;
-      font-size: 16px;
-      font-weight: bold;
-      background-color: #4caf50;
-      color: #121212;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-    }
   </style>
 </head>
 <body>
@@ -109,15 +124,24 @@
     <span>Récord: <span id="high-score">0</span></span>
   </div>
 
-  <canvas id="game" width="320" height="320"></canvas>
+  <div id="game-container">
+    <canvas id="game" width="320" height="320"></canvas>
 
-  <div id="game-over">
-    <h2>¡Perdiste!</h2>
-    <p>Puntuación final: <span id="final-score">0</span></p>
-    <button id="restart-btn">Jugar de nuevo</button>
+    <!-- Pantalla inicial -->
+    <div id="start-screen" class="overlay">
+      <h2 style="color: #4caf50;">SNAKE</h2>
+      <p>Usa la cruceta táctil o las flechas</p>
+      <button id="start-btn" class="action-btn">Jugar</button>
+    </div>
+
+    <!-- Pantalla de Game Over -->
+    <div id="game-over" class="overlay" style="display: none;">
+      <h2 style="color: #ff5252;">¡Perdiste!</h2>
+      <p>Puntuación final: <span id="final-score">0</span></p>
+      <button id="restart-btn" class="action-btn">Jugar de nuevo</button>
+    </div>
   </div>
 
-  <!-- Cruceta táctil -->
   <div id="controls">
     <div class="btn" id="up">▲</div>
     <div class="btn" id="left">◀</div>
@@ -126,67 +150,167 @@
   </div>
 
   <script>
-    const canvas = document.getElementById("game");
-    const ctx = canvas.getContext("2d");
-    const scoreEl = document.getElementById("score");
-    const highScoreEl = document.getElementById("high-score");
-    const gameOverScreen = document.getElementById("game-over");
-    const finalScoreEl = document.getElementById("final-score");
-    const restartBtn = document.getElementById("restart-btn");
+    document.addEventListener("DOMContentLoaded", () => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const highScoreEl = document.getElementById("high-score");
+      const startScreen = document.getElementById("start-screen");
+      const gameOverScreen = document.getElementById("game-over");
+      const finalScoreEl = document.getElementById("final-score");
+      const startBtn = document.getElementById("start-btn");
+      const restartBtn = document.getElementById("restart-btn");
 
-    const box = 16; // Tamaño de cada cuadro (320 / 16 = 20 cuadros)
-    const canvasSize = 320;
-    let snake = [];
-    let food = {};
-    let direction = "RIGHT";
-    let nextDirection = "RIGHT";
-    let score = 0;
-    let highScore = localStorage.getItem("snakeHighScore") || 0;
-    let gameLoop;
-    let speed = 130; // Milisegundos por movimiento
+      const box = 16;
+      const tileCount = 20; // 320 / 16 = 20 cuadros
+      let snake = [];
+      let food = { x: 0, y: 0 };
+      let direction = "RIGHT";
+      let nextDirection = "RIGHT";
+      let score = 0;
+      let highScore = Number(localStorage.getItem("snakeHighScore")) || 0;
+      let gameLoop = null;
+      let speed = 135;
 
-    highScoreEl.textContent = highScore;
+      highScoreEl.textContent = highScore;
 
-    function initGame() {
-      snake = [
-        { x: 9 * box, y: 10 * box },
-        { x: 8 * box, y: 10 * box },
-        { x: 7 * box, y: 10 * box }
-      ];
-      direction = "RIGHT";
-      nextDirection = "RIGHT";
-      score = 0;
-      speed = 130;
-      scoreEl.textContent = score;
-      gameOverScreen.style.display = "none";
-      spawnFood();
-      clearInterval(gameLoop);
-      gameLoop = setInterval(draw, speed);
-    }
+      function setupBoard() {
+        snake = [
+          { x: 9 * box, y: 10 * box },
+          { x: 8 * box, y: 10 * box },
+          { x: 7 * box, y: 10 * box }
+        ];
+        direction = "RIGHT";
+        nextDirection = "RIGHT";
+        score = 0;
+        speed = 135;
+        scoreEl.textContent = score;
+        spawnFood();
+        render(); // Dibuja inmediatamente al cargar
+      }
 
-    function spawnFood() {
-      food = {
-        x: Math.floor(Math.random() * (canvasSize / box)) * box,
-        y: Math.floor(Math.random() * (canvasSize / box)) * box
-      };
-      // Evitar que la comida aparezca encima de la serpiente
-      for (let segment of snake) {
-        if (segment.x === food.x && segment.y === food.y) {
-          spawnFood();
-          break;
+      function startGame() {
+        setupBoard();
+        startScreen.style.display = "none";
+        gameOverScreen.style.display = "none";
+        if (gameLoop) clearInterval(gameLoop);
+        gameLoop = setInterval(update, speed);
+      }
+
+      function spawnFood() {
+        let valid = false;
+        while (!valid) {
+          food = {
+            x: Math.floor(Math.random() * tileCount) * box,
+            y: Math.floor(Math.random() * tileCount) * box
+          };
+          valid = !snake.some(seg => seg.x === food.x && seg.y === food.y);
         }
       }
-    }
 
-    function changeDirection(newDir) {
-      if (newDir === "LEFT" && direction !== "RIGHT") nextDirection = "LEFT";
-      if (newDir === "UP" && direction !== "DOWN") nextDirection = "UP";
-      if (newDir === "RIGHT" && direction !== "LEFT") nextDirection = "RIGHT";
-      if (newDir === "DOWN" && direction !== "UP") nextDirection = "DOWN";
-    }
+      function changeDirection(newDir) {
+        if (newDir === "LEFT" && direction !== "RIGHT") nextDirection = "LEFT";
+        if (newDir === "UP" && direction !== "DOWN") nextDirection = "UP";
+        if (newDir === "RIGHT" && direction !== "LEFT") nextDirection = "RIGHT";
+        if (newDir === "DOWN" && direction !== "UP") nextDirection = "DOWN";
+      }
 
-    // Controles de teclado
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft" || e.key === "a") changeDirection("LEFT");
-      if (e.key === "ArrowUp" || e.key === "w") changeDirection("UP");
-      if (e.key ===
+      document.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+          e.preventDefault();
+        }
+        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") changeDirection("LEFT");
+        if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") changeDirection("UP");
+        if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") changeDirection("RIGHT");
+        if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") changeDirection("DOWN");
+      });
+
+      const bindTouch = (id, dir) => {
+        const el = document.getElementById(id);
+        el.addEventListener("touchstart", (e) => {
+          e.preventDefault();
+          changeDirection(dir);
+        }, { passive: false });
+        el.addEventListener("mousedown", () => changeDirection(dir));
+      };
+
+      bindTouch("up", "UP");
+      bindTouch("down", "DOWN");
+      bindTouch("left", "LEFT");
+      bindTouch("right", "RIGHT");
+
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      function update() {
+        direction = nextDirection;
+
+        let headX = snake[0].x;
+        let headY = snake[0].y;
+
+        if (direction === "LEFT") headX -= box;
+        if (direction === "UP") headY -= box;
+        if (direction === "RIGHT") headX += box;
+        if (direction === "DOWN") headY += box;
+
+        const newHead = { x: headX, y: headY };
+
+        // Verificar choque con paredes o cuerpo
+        const hitWall = headX < 0 || headY < 0 || headX >= canvas.width || headY >= canvas.height;
+        const hitSelf = snake.some(seg => seg.x === newHead.x && seg.y === newHead.y);
+
+        if (hitWall || hitSelf) {
+          clearInterval(gameLoop);
+          finalScoreEl.textContent = score;
+          gameOverScreen.style.display = "flex";
+          return;
+        }
+
+        snake.unshift(newHead);
+
+        // Verificar si comió la manzana
+        if (headX === food.x && headY === food.y) {
+          score += 10;
+          scoreEl.textContent = score;
+          if (score > highScore) {
+            highScore = score;
+            highScoreEl.textContent = highScore;
+            localStorage.setItem("snakeHighScore", highScore);
+          }
+          if (speed > 65) {
+            speed -= 2;
+            clearInterval(gameLoop);
+            gameLoop = setInterval(update, speed);
+          }
+          spawnFood();
+        } else {
+          snake.pop();
+        }
+
+        render();
+      }
+
+      function render() {
+        // Fondo
+        ctx.fillStyle = "#1e1e1e";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Manzana
+        ctx.fillStyle = "#ff5252";
+        ctx.beginPath();
+        ctx.arc(food.x + box / 2, food.y + box / 2, box / 2 - 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Serpiente
+        snake.forEach((seg, index) => {
+          ctx.fillStyle = index === 0 ? "#81c784" : "#4caf50";
+          ctx.fillRect(seg.x + 1, seg.y + 1, box - 2, box - 2);
+        });
+      }
+
+      // Preparar y mostrar elementos en pantalla antes de dar clic a Jugar
+      setupBoard();
+    });
+  </script>
+</body>
+</html>
