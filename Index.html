@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Snake Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: #121212;
+      color: #ffffff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #header {
+      display: flex;
+      justify-content: space-between;
+      width: 320px;
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    canvas {
+      background-color: #1e1e1e;
+      border: 3px solid #4caf50;
+      border-radius: 8px;
+      box-shadow: 0 0 15px rgba(76, 175, 80, 0.3);
+    }
+
+    /* Controles táctiles para celular */
+    #controls {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: repeat(3, 65px);
+      grid-template-rows: repeat(3, 65px);
+      gap: 8px;
+    }
+
+    .btn {
+      background-color: #2c2c2c;
+      border: 2px solid #4caf50;
+      border-radius: 12px;
+      color: white;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .btn:active {
+      background-color: #4caf50;
+      color: #121212;
+    }
+
+    #up { grid-column: 2; grid-row: 1; }
+    #left { grid-column: 1; grid-row: 2; }
+    #right { grid-column: 3; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 3; }
+
+    /* Pantalla de Game Over */
+    #game-over {
+      position: absolute;
+      background: rgba(18, 18, 18, 0.9);
+      padding: 25px;
+      border-radius: 12px;
+      border: 2px solid #ff5252;
+      text-align: center;
+      display: none;
+    }
+
+    #game-over h2 {
+      color: #ff5252;
+      margin-bottom: 10px;
+    }
+
+    #restart-btn {
+      margin-top: 15px;
+      padding: 10px 20px;
+      font-size: 16px;
+      font-weight: bold;
+      background-color: #4caf50;
+      color: #121212;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="header">
+    <span>Puntos: <span id="score">0</span></span>
+    <span>Récord: <span id="high-score">0</span></span>
+  </div>
+
+  <canvas id="game" width="320" height="320"></canvas>
+
+  <div id="game-over">
+    <h2>¡Perdiste!</h2>
+    <p>Puntuación final: <span id="final-score">0</span></p>
+    <button id="restart-btn">Jugar de nuevo</button>
+  </div>
+
+  <!-- Cruceta táctil -->
+  <div id="controls">
+    <div class="btn" id="up">▲</div>
+    <div class="btn" id="left">◀</div>
+    <div class="btn" id="right">▶</div>
+    <div class="btn" id="down">▼</div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const highScoreEl = document.getElementById("high-score");
+    const gameOverScreen = document.getElementById("game-over");
+    const finalScoreEl = document.getElementById("final-score");
+    const restartBtn = document.getElementById("restart-btn");
+
+    const box = 16; // Tamaño de cada cuadro (320 / 16 = 20 cuadros)
+    const canvasSize = 320;
+    let snake = [];
+    let food = {};
+    let direction = "RIGHT";
+    let nextDirection = "RIGHT";
+    let score = 0;
+    let highScore = localStorage.getItem("snakeHighScore") || 0;
+    let gameLoop;
+    let speed = 130; // Milisegundos por movimiento
+
+    highScoreEl.textContent = highScore;
+
+    function initGame() {
+      snake = [
+        { x: 9 * box, y: 10 * box },
+        { x: 8 * box, y: 10 * box },
+        { x: 7 * box, y: 10 * box }
+      ];
+      direction = "RIGHT";
+      nextDirection = "RIGHT";
+      score = 0;
+      speed = 130;
+      scoreEl.textContent = score;
+      gameOverScreen.style.display = "none";
+      spawnFood();
+      clearInterval(gameLoop);
+      gameLoop = setInterval(draw, speed);
+    }
+
+    function spawnFood() {
+      food = {
+        x: Math.floor(Math.random() * (canvasSize / box)) * box,
+        y: Math.floor(Math.random() * (canvasSize / box)) * box
+      };
+      // Evitar que la comida aparezca encima de la serpiente
+      for (let segment of snake) {
+        if (segment.x === food.x && segment.y === food.y) {
+          spawnFood();
+          break;
+        }
+      }
+    }
+
+    function changeDirection(newDir) {
+      if (newDir === "LEFT" && direction !== "RIGHT") nextDirection = "LEFT";
+      if (newDir === "UP" && direction !== "DOWN") nextDirection = "UP";
+      if (newDir === "RIGHT" && direction !== "LEFT") nextDirection = "RIGHT";
+      if (newDir === "DOWN" && direction !== "UP") nextDirection = "DOWN";
+    }
+
+    // Controles de teclado
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a") changeDirection("LEFT");
+      if (e.key === "ArrowUp" || e.key === "w") changeDirection("UP");
+      if (e.key ===
